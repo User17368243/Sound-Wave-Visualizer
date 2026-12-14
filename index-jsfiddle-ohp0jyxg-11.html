@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Visualize sound waves with pitch buttons and microphone</title>
+
+  <style>
+    body {
+  font-family: system-ui, sans-serif;
+  background: #111827;
+  color: #f3f4f6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2rem;
+}
+canvas {
+  background: #030712;
+  border: 2px solid #374151;
+  border-radius: 12px;
+  margin: 1.5rem 0 1rem;
+  max-width: 100%;
+  transition: border-color 0.2s;
+}
+canvas.frozen {
+  border-color: #f59e0b;
+}
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 1.25rem;
+  color: #d1d5db;
+  font-size: 1rem;
+}
+input[type="range"] {
+  accent-color: #38bdf8;
+  cursor: pointer;
+  width: 220px;
+}
+input[type="number"] {
+  width: 80px;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid #4b5563;
+  background: #1f2937;
+  color: #f9fafb;
+  font-size: 1rem;
+  text-align: right;
+}
+input[type="number"]:focus {
+  outline: none;
+  border-color: #38bdf8;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+  max-width: 650px;
+}
+button {
+  background: #2563eb;
+  color: white;
+  border: none;
+  padding: 0.75rem 1.25rem;
+  border-radius: 8px;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+button:hover { background: #1d4ed8; }
+button.freeze { background: #d97706; }
+button.freeze:hover { background: #b45309; }
+button.stop { background: #4b5563; }
+.status {
+  margin-top: 0.75rem;
+  color: #9ca3af;
+  font-size: 0.95rem;
+}
+
+  </style>
+
+  
+</head>
+<body>
+  <h2>Pitch Sound Wave Visualizer</h2>
+<canvas id="visualizer" width="700" height="250"></canvas>
+
+<div class="slider-row">
+  <label for="pitchSlider">Pitch:</label>
+  <input
+    type="range"
+    id="pitchSlider"
+    min="50"
+    max="2000"
+    value="440"
+    oninput="updatePitch(this.value)"
+  />
+  <input
+    type="number"
+    id="pitchInput"
+    min="20"
+    max="5000"
+    value="440"
+    onchange="updatePitch(this.value)"
+  />
+  <span>Hz</span>
+</div>
+
+<div class="controls">
+  <button onclick="playPitch(261.63, 'C4 (Middle C)')">C4 (262 Hz)</button>
+  <button onclick="playPitch(329.63, 'E4')">E4 (330 Hz)</button>
+  <button onclick="playPitch(392.0, 'G4')">G4 (392 Hz)</button>
+  <button onclick="playPitch(440.0, 'A4 (Concert A)')">A4 (440 Hz)</button>
+  <button onclick="playPitch(523.25, 'C5')">C5 (523 Hz)</button>
+
+  <button class="freeze" id="freezeBtn" onclick="toggleFreeze()">
+    ⏸️ Freeze Wave
+  </button>
+  <button class="stop" onclick="stopAudio()">⏹ Stop</button>
+</div>
+
+<p class="status" id="status">
+  Click a pitch button, drag the slider, or type a frequency in Hz.
+</p>
+
+
+  <script>
+    const canvas = document.getElementById('visualizer');
+const ctx = canvas.getContext('2d');
+const statusText = document.getElementById('status');
+const freezeBtn = document.getElementById('freezeBtn');
+const pitchSlider = document.getElementById('pitchSlider');
+const pitchInput = document.getElementById('pitchInput');
+
+let audioCtx;
+let currentSource;
+let animationId;
+let isFrozen = false;
+
+let currentFreq = 440;
+let phase = 0;
+let lastFrameTime = 0;
+
+const ZOOM_SAMPLES = 512;
+
+function updatePitch(val) {
+  let freq = parseFloat(val);
+  if (isNaN(freq)) return;
+
+  freq = Math.max(20, Math.min(5000, freq));
+  currentFreq = freq;
+
+  if (pitchSlider)
+    pitchSlider.value = Math.min(2000, Math.max(50, Math.round(freq)));
+  if (pitchInput) pitchInput.value = Math.round(freq * 100) / 100;
+
+  if (audioCtx && currentSource && currentSource.frequency) {
+    currentSource.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    statusText.textContent = `Playing: Custom Pitch — ${freq} Hz`;
+  } else {
+    playPitch(freq, 'Custom Pitch');
+  }
+}
+
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+  stopAudio(false);
+}
+
+function playPitch(freq, label) {
+  const safeFreq = parseFloat(freq) || 440;
+  currentFreq = safeFreq;
+  initAudio();
+
+  if (pitchSlider)
+    pitchSlider.value = Math.min(2000, Math.max(50, Math.round(safeFreq)));
+  if (pitchInput) pitchInput.value = Math.round(safeFreq * 100) / 100;
+
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(safeFreq, audioCtx.currentTime);
+  gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  osc.start();
+  currentSource = osc;
+  statusText.textContent = `Playing: ${label} — ${safeFreq} Hz`;
+  drawWave();
+}
+
+function toggleFreeze() {
+  if (!currentSource && !isFrozen) return;
+
+  isFrozen = !isFrozen;
+
+  if (isFrozen) {
+    freezeBtn.textContent = '▶️ Resume Wave';
+    canvas.classList.add('frozen');
+    statusText.textContent = 'Wave frozen! Inspecting captured snapshot.';
+    renderFrame();
+  } else {
+    lastFrameTime = performance.now();
+    freezeBtn.textContent = '❄️ Freeze Wave';
+    canvas.classList.remove('frozen');
+    statusText.textContent = currentSource ? 'Live wave resumed.' : 'Stopped.';
+  }
+}
+
+function stopAudio(updateText = true) {
+  if (animationId) cancelAnimationFrame(animationId);
+  if (currentSource && currentSource.stop) {
+    try {
+      currentSource.stop();
+    } catch (e) {}
+  }
+  currentSource = null;
+
+  isFrozen = false;
+  freezeBtn.textContent = '❄️ Freeze Wave';
+  canvas.classList.remove('frozen');
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (updateText) statusText.textContent = 'Stopped.';
+}
+
+function renderFrame() {
+  ctx.fillStyle = '#030712';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Center line
+  ctx.strokeStyle = '#1f2937';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, canvas.height / 2);
+  ctx.lineTo(canvas.width, canvas.height / 2);
+  ctx.stroke();
+
+  // Waveform
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = isFrozen ? '#f59e0b' : '#38bdf8';
+  ctx.beginPath();
+
+  const sampleRate = audioCtx ? audioCtx.sampleRate : 48000;
+  const amplitude = (canvas.height / 2) * 0.25; // Exact match to your gain = 0.25
+  const sliceWidth = canvas.width / ZOOM_SAMPLES;
+  let x = 0;
+
+  for (let i = 0; i < ZOOM_SAMPLES; i++) {
+    // Subtracting phase moves the wave smoothly from left to right
+    const angle = (i / sampleRate) * currentFreq * Math.PI * 2 - phase;
+    const y = canvas.height / 2 + Math.sin(angle) * amplitude;
+
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+
+    x += sliceWidth;
+  }
+
+  ctx.stroke();
+}
+
+function drawWave() {
+  lastFrameTime = performance.now();
+
+  function render(now) {
+    animationId = requestAnimationFrame(render);
+    if (isFrozen) return;
+
+    const deltaTime = (now - lastFrameTime) / 1000;
+    lastFrameTime = now;
+
+    // Slow, steady horizontal drift (1.5 radians per second)
+    // Lower this number (e.g., 0.8) for even slower motion
+    const driftSpeed = 1.5;
+    phase = (phase + driftSpeed * deltaTime) % (Math.PI * 2);
+
+    renderFrame();
+  }
+
+  if (animationId) cancelAnimationFrame(animationId);
+  animationId = requestAnimationFrame(render);
+}
+
+  </script>
+</body>
+</html>
