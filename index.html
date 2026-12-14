@@ -154,7 +154,7 @@ function updatePitch(val) {
   currentFreq = freq;
 
   if (pitchSlider)
-    pitchSlider.value = Math.min(2000, Math.max(50, Math.round(freq)));
+    pitchSlider.value = Math.min(5000, Math.max(20, Math.round(freq)));
   if (pitchInput) pitchInput.value = Math.round(freq * 100) / 100;
 
   if (audioCtx && currentSource && currentSource.frequency) {
@@ -181,7 +181,7 @@ function playPitch(freq, label) {
   initAudio();
 
   if (pitchSlider)
-    pitchSlider.value = Math.min(2000, Math.max(50, Math.round(safeFreq)));
+    pitchSlider.value = Math.min(5000, Math.max(20, Math.round(safeFreq)));
   if (pitchInput) pitchInput.value = Math.round(safeFreq * 100) / 100;
 
   const osc = audioCtx.createOscillator();
