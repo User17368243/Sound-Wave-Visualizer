@@ -7,79 +7,79 @@
 
   <style>
     body {
-  font-family: system-ui, sans-serif;
-  background: #111827;
-  color: #f3f4f6;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 2rem;
-}
-canvas {
-  background: #030712;
-  border: 2px solid #374151;
-  border-radius: 12px;
-  margin: 1.5rem 0 1rem;
-  max-width: 100%;
-  transition: border-color 0.2s;
-}
-canvas.frozen {
-  border-color: #f59e0b;
-}
-.slider-row {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  margin-bottom: 1.25rem;
-  color: #d1d5db;
-  font-size: 1rem;
-}
-input[type="range"] {
-  accent-color: #38bdf8;
-  cursor: pointer;
-  width: 220px;
-}
-input[type="number"] {
-  width: 80px;
-  padding: 0.35rem 0.5rem;
-  border-radius: 6px;
-  border: 1px solid #4b5563;
-  background: #1f2937;
-  color: #f9fafb;
-  font-size: 1rem;
-  text-align: right;
-}
-input[type="number"]:focus {
-  outline: none;
-  border-color: #38bdf8;
-}
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  justify-content: center;
-  max-width: 650px;
-}
-button {
-  background: #2563eb;
-  color: white;
-  border: none;
-  padding: 0.75rem 1.25rem;
-  border-radius: 8px;
-  font-size: 1rem;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-button:hover { background: #1d4ed8; }
-button.freeze { background: #d97706; }
-button.freeze:hover { background: #b45309; }
-button.stop { background: #4b5563; }
-.status {
-  margin-top: 0.75rem;
-  color: #9ca3af;
-  font-size: 0.95rem;
-}
-
+      font-family: system-ui, sans-serif;
+      background: #111827;
+      color: #f3f4f6;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem;
+    }
+    canvas {
+      background: #030712;
+      border: 2px solid #374151;
+      border-radius: 12px;
+      margin: 1.5rem 0 1rem;
+      max-width: 100%;
+      transition: border-color 0.2s;
+    }
+    canvas.frozen {
+      border-color: #f59e0b;
+    }
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      margin-bottom: 1.25rem;
+      color: #d1d5db;
+      font-size: 1rem;
+    }
+    input[type="range"] {
+      accent-color: #38bdf8;
+      cursor: pointer;
+      width: 300px; /* Wider track for finer control across 20 Hz - 20,000 Hz */
+    }
+    input[type="number"] {
+      width: 95px; /* Extra room for 5-digit frequencies + decimals */
+      padding: 0.35rem 0.5rem;
+      border-radius: 6px;
+      border: 1px solid #4b5563;
+      background: #1f2937;
+      color: #f9fafb;
+      font-size: 1rem;
+      text-align: right;
+    }
+    input[type="number"]:focus {
+      outline: none;
+      border-color: #38bdf8;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      justify-content: center;
+      max-width: 700px; /* Matches canvas width */
+    }
+    button {
+      background: #2563eb;
+      color: white;
+      border: none;
+      padding: 0.75rem 1.25rem;
+      border-radius: 8px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button:hover { background: #1d4ed8; }
+    button.freeze { background: #d97706; }
+    button.freeze:hover { background: #b45309; }
+    button.stop { background: #4b5563; }
+    button.stop:hover { background: #374151; }
+    .status {
+      margin-top: 0.75rem;
+      color: #9ca3af;
+      font-size: 0.95rem;
+    }
   </style>
 
   
@@ -95,14 +95,14 @@ button.stop { background: #4b5563; }
     id="pitchSlider"
     min="0"
     max="1000"
-    value="560"
+    value="447"
     oninput="updateFromSlider(this.value)"
   />
   <input
     type="number"
     id="pitchInput"
     min="20"
-    max="5000"
+    max="20000"
     value="440"
     onchange="updatePitch(this.value)"
   />
@@ -115,6 +115,9 @@ button.stop { background: #4b5563; }
   <button onclick="playPitch(392.0, 'G4')">G4 (392 Hz)</button>
   <button onclick="playPitch(440.0, 'A4 (Concert A)')">A4 (440 Hz)</button>
   <button onclick="playPitch(523.0, 'C5')">C5 (523 Hz)</button>
+  <button onclick="playPitch(1000.0, '1 kHz Reference')">1,000 Hz</button>
+  <button onclick="playPitch(5000.0, 'High Treble')">5,000 Hz</button>
+  <button onclick="playPitch(12000.0, 'Upper Hearing')">12,000 Hz</button>
 
   <button class="freeze" id="freezeBtn" onclick="toggleFreeze()">
     ⏸️ Freeze Wave
@@ -125,6 +128,7 @@ button.stop { background: #4b5563; }
 <p class="status" id="status">
   Click a pitch button, drag the slider, or type a frequency in Hz.
 </p>
+
 
 
   <script>
@@ -144,17 +148,18 @@ button.stop { background: #4b5563; }
     let phase = 0;
     let lastFrameTime = 0;
 
-    const ZOOM_SAMPLES = 512;
+    // Zoomed in 4x closer so high frequencies (up to 20,000 Hz) stay wide and readable
+    const ZOOM_SAMPLES = 128;
     const MIN_FREQ = 20;
-    const MAX_FREQ = 5000;
+    const MAX_FREQ = 20000;
 
-    // Converts linear slider position (0 - 1000) to logarithmic Hz (20 - 5000)
+    // Converts linear slider position (0 - 1000) to logarithmic Hz (20 - 20000)
     function sliderToFreq(sliderVal) {
       const normalized = Math.max(0, Math.min(1, parseFloat(sliderVal) / 1000));
       return MIN_FREQ * Math.pow(MAX_FREQ / MIN_FREQ, normalized);
     }
 
-    // Converts Hz (20 - 5000) back to linear slider position (0 - 1000)
+    // Converts Hz (20 - 20000) back to linear slider position (0 - 1000)
     function freqToSlider(freq) {
       const clamped = Math.max(MIN_FREQ, Math.min(MAX_FREQ, freq));
       const normalized = Math.log(clamped / MIN_FREQ) / Math.log(MAX_FREQ / MIN_FREQ);
@@ -209,7 +214,8 @@ button.stop { background: #4b5563; }
 
       osc.type = 'sine';
       osc.frequency.setValueAtTime(safeFreq, audioCtx.currentTime);
-      gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
+      // Lowered gain to 0.15 so high frequencies (5,000 - 20,000 Hz) aren't piercing
+      gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
 
       osc.connect(gain);
       gain.connect(audioCtx.destination);
@@ -232,7 +238,7 @@ button.stop { background: #4b5563; }
         renderFrame();
       } else {
         lastFrameTime = performance.now();
-        freezeBtn.textContent = '❄️ Freeze Wave';
+        freezeBtn.textContent = '⏸️ Freeze Wave';
         canvas.classList.remove('frozen');
         statusText.textContent = currentSource ? 'Live wave resumed.' : 'Stopped.';
       }
@@ -248,7 +254,7 @@ button.stop { background: #4b5563; }
       currentSource = null;
 
       isFrozen = false;
-      freezeBtn.textContent = '❄️ Freeze Wave';
+      freezeBtn.textContent = '⏸️ Freeze Wave';
       canvas.classList.remove('frozen');
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -274,17 +280,16 @@ button.stop { background: #4b5563; }
 
       const sampleRate = audioCtx ? audioCtx.sampleRate : 48000;
       const amplitude = (canvas.height / 2) * 0.25;
-      const sliceWidth = canvas.width / ZOOM_SAMPLES;
-      let x = 0;
+      const timeWindow = ZOOM_SAMPLES / sampleRate;
 
-      for (let i = 0; i < ZOOM_SAMPLES; i++) {
-        const angle = (i / sampleRate) * currentFreq * Math.PI * 2 - phase;
+      // Draw pixel-by-pixel across the canvas width so 20,000 Hz curves stay smooth
+      for (let x = 0; x <= canvas.width; x++) {
+        const t = (x / canvas.width) * timeWindow;
+        const angle = t * currentFreq * Math.PI * 2 - phase;
         const y = canvas.height / 2 + Math.sin(angle) * amplitude;
 
-        if (i === 0) ctx.moveTo(x, y);
+        if (x === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
-
-        x += sliceWidth;
       }
 
       ctx.stroke();
@@ -318,6 +323,3 @@ button.stop { background: #4b5563; }
 </body>
 </html>
 
-  </script>
-</body>
-</html>
