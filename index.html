@@ -93,10 +93,10 @@ button.stop { background: #4b5563; }
   <input
     type="range"
     id="pitchSlider"
-    min="20"
-    max="5000"
-    value="440"
-    oninput="updatePitch(this.value)"
+    min="0"
+    max="1000"
+    value="560"
+    oninput="updateFromSlider(this.value)"
   />
   <input
     type="number"
