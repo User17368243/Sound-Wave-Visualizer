@@ -129,169 +129,194 @@ button.stop { background: #4b5563; }
 
   <script>
     const canvas = document.getElementById('visualizer');
-const ctx = canvas.getContext('2d');
-const statusText = document.getElementById('status');
-const freezeBtn = document.getElementById('freezeBtn');
-const pitchSlider = document.getElementById('pitchSlider');
-const pitchInput = document.getElementById('pitchInput');
+    const ctx = canvas.getContext('2d');
+    const statusText = document.getElementById('status');
+    const freezeBtn = document.getElementById('freezeBtn');
+    const pitchSlider = document.getElementById('pitchSlider');
+    const pitchInput = document.getElementById('pitchInput');
 
-let audioCtx;
-let currentSource;
-let animationId;
-let isFrozen = false;
+    let audioCtx;
+    let currentSource;
+    let animationId;
+    let isFrozen = false;
 
-let currentFreq = 440;
-let phase = 0;
-let lastFrameTime = 0;
+    let currentFreq = 440;
+    let phase = 0;
+    let lastFrameTime = 0;
 
-const ZOOM_SAMPLES = 512;
+    const ZOOM_SAMPLES = 512;
+    const MIN_FREQ = 20;
+    const MAX_FREQ = 5000;
 
-function updatePitch(val) {
-  let freq = parseFloat(val);
-  if (isNaN(freq)) return;
+    // Converts linear slider position (0 - 1000) to logarithmic Hz (20 - 5000)
+    function sliderToFreq(sliderVal) {
+      const normalized = Math.max(0, Math.min(1, parseFloat(sliderVal) / 1000));
+      return MIN_FREQ * Math.pow(MAX_FREQ / MIN_FREQ, normalized);
+    }
 
-  freq = Math.max(20, Math.min(5000, freq));
-  currentFreq = freq;
+    // Converts Hz (20 - 5000) back to linear slider position (0 - 1000)
+    function freqToSlider(freq) {
+      const clamped = Math.max(MIN_FREQ, Math.min(MAX_FREQ, freq));
+      const normalized = Math.log(clamped / MIN_FREQ) / Math.log(MAX_FREQ / MIN_FREQ);
+      return Math.round(normalized * 1000);
+    }
 
-  if (pitchSlider)
-    pitchSlider.value = Math.min(5000, Math.max(20, Math.round(freq)));
-  if (pitchInput) pitchInput.value = Math.round(freq * 100) / 100;
+    // Call this from your HTML slider's oninput event: oninput="updateFromSlider(this.value)"
+    function updateFromSlider(sliderVal) {
+      const freq = sliderToFreq(sliderVal);
+      updatePitch(freq);
+    }
 
-  if (audioCtx && currentSource && currentSource.frequency) {
-    currentSource.frequency.setValueAtTime(freq, audioCtx.currentTime);
-    statusText.textContent = `Playing: Custom Pitch — ${freq} Hz`;
-  } else {
-    playPitch(freq, 'Custom Pitch');
-  }
-}
+    function updatePitch(val) {
+      let freq = parseFloat(val);
+      if (isNaN(freq)) return;
 
-function initAudio() {
-  if (!audioCtx) {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  }
-  if (audioCtx.state === 'suspended') {
-    audioCtx.resume();
-  }
-  stopAudio(false);
-}
+      freq = Math.max(MIN_FREQ, Math.min(MAX_FREQ, freq));
+      const roundedFreq = Math.round(freq * 100) / 100;
+      currentFreq = roundedFreq;
 
-function playPitch(freq, label) {
-  const safeFreq = parseFloat(freq) || 440;
-  currentFreq = safeFreq;
-  initAudio();
+      if (pitchSlider) pitchSlider.value = freqToSlider(roundedFreq);
+      if (pitchInput) pitchInput.value = roundedFreq;
 
-  if (pitchSlider)
-    pitchSlider.value = Math.min(5000, Math.max(20, Math.round(safeFreq)));
-  if (pitchInput) pitchInput.value = Math.round(safeFreq * 100) / 100;
+      if (audioCtx && currentSource && currentSource.frequency) {
+        currentSource.frequency.setValueAtTime(roundedFreq, audioCtx.currentTime);
+        statusText.textContent = `Playing: Custom Pitch — ${roundedFreq} Hz`;
+      } else {
+        playPitch(roundedFreq, 'Custom Pitch');
+      }
+    }
 
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
+    function initAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      stopAudio(false);
+    }
 
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(safeFreq, audioCtx.currentTime);
-  gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
+    function playPitch(freq, label) {
+      const safeFreq = Math.round((parseFloat(freq) || 440) * 100) / 100;
+      currentFreq = safeFreq;
+      initAudio();
 
-  osc.connect(gain);
-  gain.connect(audioCtx.destination);
+      if (pitchSlider) pitchSlider.value = freqToSlider(safeFreq);
+      if (pitchInput) pitchInput.value = safeFreq;
 
-  osc.start();
-  currentSource = osc;
-  statusText.textContent = `Playing: ${label} — ${safeFreq} Hz`;
-  drawWave();
-}
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
 
-function toggleFreeze() {
-  if (!currentSource && !isFrozen) return;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(safeFreq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
 
-  isFrozen = !isFrozen;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
 
-  if (isFrozen) {
-    freezeBtn.textContent = '▶️ Resume Wave';
-    canvas.classList.add('frozen');
-    statusText.textContent = 'Wave frozen! Inspecting captured snapshot.';
-    renderFrame();
-  } else {
-    lastFrameTime = performance.now();
-    freezeBtn.textContent = '❄️ Freeze Wave';
-    canvas.classList.remove('frozen');
-    statusText.textContent = currentSource ? 'Live wave resumed.' : 'Stopped.';
-  }
-}
+      osc.start();
+      currentSource = osc;
+      statusText.textContent = `Playing: ${label} — ${safeFreq} Hz`;
+      drawWave();
+    }
 
-function stopAudio(updateText = true) {
-  if (animationId) cancelAnimationFrame(animationId);
-  if (currentSource && currentSource.stop) {
-    try {
-      currentSource.stop();
-    } catch (e) {}
-  }
-  currentSource = null;
+    function toggleFreeze() {
+      if (!currentSource && !isFrozen) return;
 
-  isFrozen = false;
-  freezeBtn.textContent = '❄️ Freeze Wave';
-  canvas.classList.remove('frozen');
+      isFrozen = !isFrozen;
 
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (updateText) statusText.textContent = 'Stopped.';
-}
+      if (isFrozen) {
+        freezeBtn.textContent = '▶️ Resume Wave';
+        canvas.classList.add('frozen');
+        statusText.textContent = 'Wave frozen! Inspecting captured snapshot.';
+        renderFrame();
+      } else {
+        lastFrameTime = performance.now();
+        freezeBtn.textContent = '❄️ Freeze Wave';
+        canvas.classList.remove('frozen');
+        statusText.textContent = currentSource ? 'Live wave resumed.' : 'Stopped.';
+      }
+    }
 
-function renderFrame() {
-  ctx.fillStyle = '#030712';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+    function stopAudio(updateText = true) {
+      if (animationId) cancelAnimationFrame(animationId);
+      if (currentSource && currentSource.stop) {
+        try {
+          currentSource.stop();
+        } catch (e) {}
+      }
+      currentSource = null;
 
-  // Center line
-  ctx.strokeStyle = '#1f2937';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(0, canvas.height / 2);
-  ctx.lineTo(canvas.width, canvas.height / 2);
-  ctx.stroke();
+      isFrozen = false;
+      freezeBtn.textContent = '❄️ Freeze Wave';
+      canvas.classList.remove('frozen');
 
-  // Waveform
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = isFrozen ? '#f59e0b' : '#38bdf8';
-  ctx.beginPath();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (updateText) statusText.textContent = 'Stopped.';
+    }
 
-  const sampleRate = audioCtx ? audioCtx.sampleRate : 48000;
-  const amplitude = (canvas.height / 2) * 0.25; // Exact match to your gain = 0.25
-  const sliceWidth = canvas.width / ZOOM_SAMPLES;
-  let x = 0;
+    function renderFrame() {
+      ctx.fillStyle = '#030712';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  for (let i = 0; i < ZOOM_SAMPLES; i++) {
-    // Subtracting phase moves the wave smoothly from left to right
-    const angle = (i / sampleRate) * currentFreq * Math.PI * 2 - phase;
-    const y = canvas.height / 2 + Math.sin(angle) * amplitude;
+      // Center line
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, canvas.height / 2);
+      ctx.lineTo(canvas.width, canvas.height / 2);
+      ctx.stroke();
 
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+      // Waveform
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = isFrozen ? '#f59e0b' : '#38bdf8';
+      ctx.beginPath();
 
-    x += sliceWidth;
-  }
+      const sampleRate = audioCtx ? audioCtx.sampleRate : 48000;
+      const amplitude = (canvas.height / 2) * 0.25;
+      const sliceWidth = canvas.width / ZOOM_SAMPLES;
+      let x = 0;
 
-  ctx.stroke();
-}
+      for (let i = 0; i < ZOOM_SAMPLES; i++) {
+        const angle = (i / sampleRate) * currentFreq * Math.PI * 2 - phase;
+        const y = canvas.height / 2 + Math.sin(angle) * amplitude;
 
-function drawWave() {
-  lastFrameTime = performance.now();
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
 
-  function render(now) {
-    animationId = requestAnimationFrame(render);
-    if (isFrozen) return;
+        x += sliceWidth;
+      }
 
-    const deltaTime = (now - lastFrameTime) / 1000;
-    lastFrameTime = now;
+      ctx.stroke();
+    }
 
-    // Slow, steady horizontal drift (1.5 radians per second)
-    // Lower this number (e.g., 0.8) for even slower motion
-    const driftSpeed = 1.5;
-    phase = (phase + driftSpeed * deltaTime) % (Math.PI * 2);
+    function drawWave() {
+      lastFrameTime = performance.now();
 
-    renderFrame();
-  }
+      function render(now) {
+        animationId = requestAnimationFrame(render);
+        if (isFrozen) return;
 
-  if (animationId) cancelAnimationFrame(animationId);
-  animationId = requestAnimationFrame(render);
-}
+        const deltaTime = (now - lastFrameTime) / 1000;
+        lastFrameTime = now;
+
+        const driftSpeed = 1.5;
+        phase = (phase + driftSpeed * deltaTime) % (Math.PI * 2);
+
+        renderFrame();
+      }
+
+      if (animationId) cancelAnimationFrame(animationId);
+      animationId = requestAnimationFrame(render);
+    }
+
+    // Set the slider's initial thumb position to match 440 Hz on page load
+    if (pitchSlider) {
+      pitchSlider.value = freqToSlider(currentFreq);
+    }
+  </script>
+</body>
+</html>
 
   </script>
 </body>
